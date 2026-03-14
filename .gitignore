@@ -1,0 +1,36 @@
+IMPLEMENTATION_PLAN.md
+Research_Paper.md
+Research_Paper.tex
+
+# ── Large model binary files (exceed GitHub 100MB limit) ─────────────────────
+*.safetensors
+*.pkl
+*.bin
+
+# ── Full model and artifact directories ───────────────────────────────────────
+model/
+server/model/
+
+# ── Dataset (50 MB CSV) ───────────────────────────────────────────────────────
+*.csv
+
+# ── Training checkpoints & logs ─────────────────────────────────────────────
+results/checkpoint-*/
+server/results/checkpoint-*/
+logs/
+server/logs/
+*.tfevents.*
+
+# ── Python cache ──────────────────────────────────────────────────────────────
+__pycache__/
+*.pyc
+*.pyo
+.env
+venv/
+env/
+
+# ── OS & editor ───────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

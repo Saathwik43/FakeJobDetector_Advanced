@@ -1,0 +1,35 @@
+<!doctype html>
+<html>
+  <head>
+    <title>Job Trust Score</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="container">
+      <h2>Job Analyzer</h2>
+      <textarea
+        id="jobDescription"
+        placeholder="Paste job description here or click 'Analyze Page' to try auto-extracting..."
+      ></textarea>
+      <div class="buttons">
+        <button id="analyzeBtn">Analyze Text</button>
+        <button id="analyzePageBtn">Analyze Page</button>
+      </div>
+      <div id="result" class="hidden">
+        <div id="anomalyBanner" class="hidden anomaly-banner">
+          🔴 Statistically Anomalous Pattern Detected
+        </div>
+        <h3>Trust Score: <span id="trustScore">--</span>%</h3>
+        <p id="verdict">--</p>
+        <div id="linguisticFlags" class="flags-container"></div>
+        <div id="explanationPanel" class="hidden explanation-panel">
+          <h4>Why flagged?</h4>
+          <ul id="explanationList"></ul>
+        </div>
+      </div>
+      <div id="loading" class="hidden">Analyzing...</div>
+      <div id="error" class="hidden"></div>
+    </div>
+    <script src="popup.js"></script>
+  </body>
+</html>

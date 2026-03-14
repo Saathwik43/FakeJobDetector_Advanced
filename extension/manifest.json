@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "Job Trust Score",
+  "version": "1.0",
+  "description": "Analyze job descriptions for trustworthiness.",
+  "permissions": ["activeTab", "scripting"],
+  "host_permissions": ["http://localhost:5000/*"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icon.svg",
+      "48": "icon.svg",
+      "128": "icon.svg"
+    }
+  },
+  "icons": {
+      "16": "icon.svg",
+      "48": "icon.svg",
+      "128": "icon.svg"
+  }
+}
