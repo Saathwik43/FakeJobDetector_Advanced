@@ -152,83 +152,125 @@ This project implements an AI-powered fake job detection system using DistilBERT
 
 ```mermaid
 flowchart TD
-    A[User Opens Job Posting] --> B[Browser Extension Detects Page]
-    B --> C[Extract Job Content]
-    C --> D{Content Available?}
-    D -->|No| E[Show Error Message]
-    D -->|Yes| F[Preprocess Text Data]
-    F --> G[Send POST Request to API]
-    G --> H[Flask Server Receives Request]
-    H --> I[Validate Input Data]
-    I --> J{Valid Input?}
-    J -->|No| K[Return Error Response]
-    J -->|Yes| L[Load DistilBERT Model]
-    L --> M[Tokenize Job Text]
-    M --> N[Generate Model Embeddings]
-    N --> O[Run Inference]
-    O --> P[Calculate Probabilities]
-    P --> Q[Generate Trust Score]
-    Q --> R[Format JSON Response]
-    R --> S[Send Response to Extension]
-    S --> T[Parse Response Data]
-    T --> U[Update UI Elements]
-    U --> V{Trust Score > 50%?}
-    V -->|Yes| W[Show Safe Verdict]
-    V -->|No| X[Show Warning Verdict]
-    W --> Y[Display Results to User]
+    A([User Opens Job Posting]) --> B[Browser Extension Popup Opens]
+    B --> C{Input Method?}
+    C -->|Manual| D[User Pastes Text]
+    C -->|Auto| E["chrome.scripting.executeScript\nextract document.body.innerText"]
+    D --> F[Truncate to 5000 chars]
+    E --> F
+    F --> G{Text Empty?}
+    G -->|Yes| H[Show Error: Please enter some text]
+    G -->|No| I["POST /analyze to localhost:5000"]
+
+    I --> J[Flask API receives request]
+    J --> K{Model Loaded?}
+    K -->|No| L[Return 500: Model not loaded]
+    K -->|Yes| M{text field present?}
+    M -->|No| N[Return 400: No text provided]
+    M -->|Yes| O["DistilBertTokenizerFast\ntruncate + pad to max_length=512"]
+
+    O --> P[DistilBertForSequenceClassification\nforward pass]
+    P --> Q["softmax on logits\nfraud_prob = probabilities[1]"]
+
+    Q --> R["extract_features(text)\nlinguistic_features.py\n10 rule-based signals"]
+    R --> S["get_flag_labels(features)\nlist of triggered flag names"]
+
+    Q --> T["predict_anomaly(text)\nanomaly_detector.py\nIsolation Forest on TF-IDF vector"]
+
+    Q --> U{is_fraud?\nfraud_prob > 0.5}
+    U -->|Yes| V["explain_prediction()\nexplainability.py\nLIME top-5 words"]
+    U -->|No| W[explanations = empty list]
+
+    S --> X["Hybrid Trust Score\nbase = (1 - fraud_prob) * 100\npenalty = 10 if anomaly_flag\ntrust_score = clamp(0-100)"]
+    T --> X
+    V --> Y["JSON Response\ntrust_score, is_fraud,\nfraud_probability, anomaly_flag,\nlinguistic_flags, fraud_signal_count,\nexplanations"]
+    W --> Y
     X --> Y
-    E --> Z[End Process]
-    K --> Z
-    Y --> Z
+
+    Y --> Z["popup.js displayResult()"]
+    Z --> AA[Show Trust Score]
+    Z --> AB{is_fraud?}
+    AB -->|Yes| AC["Warning: Likely Fraudulent\nred UI"]
+    AB -->|No| AD["Seems Legitimate\ngreen UI"]
+    Z --> AE{anomaly_flag?}
+    AE -->|Yes| AF[Show Anomaly Banner]
+    Z --> AG[Render Linguistic Flag Badges]
+    Z --> AH{is_fraud and explanations?}
+    AH -->|Yes| AI[Render LIME Word Explanations]
 ```
 
 ### System Design Simple Version
 
 ```mermaid
 flowchart LR
-    A[Job Posting] --> B[Browser Extension]
-    B --> C[API Server]
-    C --> D[ML Model]
-    D --> E[Trust Score]
-    E --> F[User Interface]
-    
+    A["Job Posting\nWeb Page"] --> B["Chrome Extension\npopup.js"]
+    B --> C["Flask API\napp.py :5000"]
+    C --> D["DistilBERT\nSequence Classifier"]
+    C --> E["Isolation Forest\nAnomaly Detector"]
+    C --> F["Linguistic Feature\nExtractor"]
+    C --> G["LIME Explainer\n(only on fraud)"]
+    D --> H["Hybrid\nTrust Score"]
+    E --> H
+    F --> H
+    G --> I["Word Importance\nExplanations"]
+    H --> J["Extension UI\nScore + Verdict"]
+    I --> J
+
     style A fill:#e1f5fe
     style B fill:#f3e5f5
     style C fill:#e8f5e8
     style D fill:#fff3e0
-    style E fill:#fce4ec
-    style F fill:#f1f8e9
+    style E fill:#fff3e0
+    style F fill:#fff3e0
+    style G fill:#fff3e0
+    style H fill:#fce4ec
+    style I fill:#fce4ec
+    style J fill:#f1f8e9
 ```
 
 ### Data Flow Diagram
 
 ```mermaid
 flowchart TD
-    A[Job Posting Raw Data] --> B[Data Extraction Layer]
-    B --> C[Text Preprocessing Module]
-    C --> D[Feature Engineering Pipeline]
-    D --> E[DistilBERT Model]
-    E --> F[Classification Engine]
-    F --> G[Trust Score Calculator]
-    G --> H[Response Formatter]
-    H --> I[User Interface Display]
-    
-    B --> J[Company Information]
-    B --> K[Salary Data]
-    B --> L[Location Data]
-    
-    J --> M[Company Verification API]
-    K --> N[Salary Validation Engine]
-    L --> O[Geographic Consistency Checker]
-    
-    M --> F
-    N --> F
-    O --> F
-    
+    A["Raw Job Posting Text\n(from Web Page)"] --> B["Browser Extension\npopup.js"]
+    B --> C["Text Preprocessing\ntruncate to 5000 chars"]
+    C --> D["POST /analyze\nJSON payload: {text}"]
+
+    D --> E["Flask API\napp.py"]
+
+    E --> F["DistilBertTokenizerFast\ntruncation + padding\nmax_length=512"]
+    F --> G["DistilBertForSequenceClassification\nfine-tuned on fraudulent_jobs.csv"]
+    G --> H["Softmax Output\nfraud_prob, legit_prob"]
+
+    E --> I["linguistic_features.py\nextract_features()"]
+    I --> I1["10 Rule-Based Signals\nno_salary_info\nno_company_profile\ndescription_too_short\nexcessive_exclamation\nexcessive_capitals\nhas_raw_email\nurgency_keywords\nunrealistic_benefits\nvague_location\nno_requirements"]
+    I1 --> I2["fraud_signal_count\nget_flag_labels()"]
+
+    E --> J["anomaly_detector.py\npredict_anomaly()"]
+    J --> J1["TF-IDF Vectorizer\ntransform text"]
+    J1 --> J2["IsolationForest\n(contamination=0.05)\npredict: -1 = anomaly"]
+
+    H --> K["Hybrid Trust Score Engine\nbase_score = (1 - fraud_prob) * 100\npenalty = 10 if anomaly_flag\ntrust_score = clamp(0, 100)"]
+    J2 --> K
+
+    H --> L{is_fraud?\nfraud_prob > 0.5}
+    L -->|Yes| M["explainability.py\nLIME explain_instance()\nnum_features=5, num_samples=300"]
+    M --> N["Top-5 Contributing Words\nwith contribution scores"]
+    L -->|No| O["explanations = []"]
+
+    K --> P["JSON API Response\ntrust_score\nis_fraud\nfraud_probability\nanomaly_flag\nlinguistic_flags (list)\nfraud_signal_count\nexplanations (list)"]
+    I2 --> P
+    J2 --> P
+    N --> P
+    O --> P
+
+    P --> Q["Chrome Extension UI\nTrust Score Badge\nVerdict Label\nAnomaly Banner\nFlag Badges\nLIME Explanation Panel"]
+
     style A fill:#ffebee
-    style E fill:#e3f2fd
-    style F fill:#e8f5e8
-    style I fill:#f3e5f5
+    style G fill:#e3f2fd
+    style K fill:#e8f5e8
+    style Q fill:#f3e5f5
+    style M fill:#fff9c4
 ```
 
 ### UML Use Case Diagram
@@ -236,130 +278,134 @@ flowchart TD
 ```mermaid
 graph TB
     subgraph "Fake Job Detection System"
-        UC1[Browse Job Postings]
-        UC2[Activate Extension]
-        UC3[View Trust Score]
-        UC4[Report False Positives]
-        UC5[Analyze Job Safety]
-        UC6[Get Fraud Warnings]
-        UC7[Save Trusted Jobs]
-        UC8[Train Model]
-        UC9[Update Dataset]
-        UC10[Monitor Performance]
-        UC11[Manage API]
-        UC12[Bulk Job Analysis]
-        UC13[Generate Reports]
-        UC14[Configure Thresholds]
+        UC1["Paste Job Description Text"]
+        UC2["Analyze Current Page Automatically\n(chrome.scripting.executeScript)"]
+        UC3["View Trust Score (0-100)"]
+        UC4["View Fraud Verdict\n(Legitimate or Fraudulent)"]
+        UC5["View Anomaly Warning Banner\n(Isolation Forest flag)"]
+        UC6["View Linguistic Fraud Flag Badges\n(no_salary_info, urgency_keywords, etc.)"]
+        UC7["View LIME Word Explanations\n(only shown on fraud result)"]
+        UC8["Train DistilBERT Model\n(train_model.py)"]
+        UC9["Train Isolation Forest\n(train_model.py)"]
+        UC10["View API Health Status\n(GET /)"]
+        UC11["Retrieve Model Metrics\n(GET /metrics)"]
+        UC12["Submit Text for Analysis\n(POST /analyze)"]
     end
-    
-    User --> UC1
-    User --> UC2
-    User --> UC3
-    User --> UC4
-    
+
+    JobSeeker(["Job Seeker\n(Extension User)"]) --> UC1
+    JobSeeker --> UC2
+    JobSeeker --> UC3
+    JobSeeker --> UC4
     JobSeeker --> UC5
     JobSeeker --> UC6
     JobSeeker --> UC7
-    
-    SystemAdmin --> UC8
-    SystemAdmin --> UC9
-    SystemAdmin --> UC10
-    SystemAdmin --> UC11
-    
-    HRManager --> UC12
-    HRManager --> UC13
-    HRManager --> UC14
+
+    MLEngineer(["ML Engineer\n(System Admin)"]) --> UC8
+    MLEngineer --> UC9
+    MLEngineer --> UC10
+    MLEngineer --> UC11
+
+    APIClient(["API Client\n(Direct Consumer)"]) --> UC12
+    APIClient --> UC10
+    APIClient --> UC11
 ```
 
 ### UML Class Diagram
 
 ```mermaid
 classDiagram
-    class JobAnalyzer {
-        -DistilBERT model
-        -Tokenizer tokenizer
-        -float threshold
-        -dict config
-        +analyze_job(text) TrustScore
-        +calculate_trust(probabilities) float
-        +preprocess_text(raw_text) string
-        +load_model(model_path) bool
-        +validate_input(text) bool
+    class FlaskApp {
+        +Flask app
+        +CORS cors
+        +DistilBertForSequenceClassification model
+        +DistilBertTokenizerFast tokenizer
+        +torch.device device
+        +IsolationForest anomaly_model
+        +TfidfVectorizer tfidf_vectorizer
+        +load_model() void
+        +home() JSON
+        +get_metrics() JSON
+        +analyze() JSON
     }
-    
-    class FlaskAPI {
-        -Flask app
-        -JobAnalyzer analyzer
-        -dict routes
-        -Logger logger
-        +analyze_endpoint() JSON
-        +health_check() JSON
-        +load_model() bool
-        +handle_request(data) dict
-        +log_request(request) void
+
+    class LinguisticFeatures {
+        +extract_features(text str) dict
+        +get_flag_labels(features dict) list
     }
-    
-    class BrowserExtension {
-        -HTML popup
-        -JavaScript contentScript
-        -string apiUrl
-        -dict settings
-        +extract_text() string
-        +send_request(data) Promise
-        +display_result(response) void
-        +handle_error(error) void
-        +update_ui(data) void
+
+    class AnomalyDetector {
+        +MODEL_DIR str
+        +load_anomaly_detector() tuple
+        +predict_anomaly(text, model, vectorizer) bool
     }
-    
-    class JobPosting {
-        -string title
-        -string description
-        -string company
-        -string requirements
-        -string benefits
-        -string location
-        -float salary
-        +get_full_text() string
-        +validate_fields() bool
-        +extract_features() dict
-        +to_json() JSON
+
+    class Explainability {
+        +LimeTextExplainer explainer
+        +explain_prediction(text, model, tokenizer, device) list
     }
-    
-    class TrustScore {
-        -float score
-        -bool isFraud
-        -float confidence
-        -string verdict
-        -dict metadata
-        +get_score() float
-        +get_verdict() string
-        +is_trustworthy() bool
-        +to_response() dict
-    }
-    
+
     class ModelTrainer {
-        -string datasetPath
-        -dict hyperparameters
-        -DistilBERT baseModel
-        +load_dataset() Dataset
-        +preprocess_data() Dataset
-        +train_model() Model
-        +evaluate_model() dict
-        +save_model(path) bool
+        +DATA_URL str
+        +DATA_FILE str
+        +MODEL_DIR str
+        +download_data() void
+        +preprocess_data(df) tuple
+        +compute_metrics(pred) dict
+        +train_model() void
     }
-    
-    JobAnalyzer --> TrustScore
-    FlaskAPI --> JobAnalyzer
-    BrowserExtension --> FlaskAPI
-    JobPosting --> JobAnalyzer
-    ModelTrainer --> JobAnalyzer
-    
-    JobAnalyzer : Uses DistilBERT
-    FlaskAPI : Exposes REST API
-    BrowserExtension : Chrome Extension
-    JobPosting : Data Model
-    TrustScore : Result Object
-    ModelTrainer : ML Pipeline
+
+    class JobDataset {
+        +dict encodings
+        +list labels
+        +__getitem__(idx) dict
+        +__len__() int
+    }
+
+    class BrowserExtension {
+        +analyzeText(text) Promise
+        +displayResult(data) void
+        +showLoading() void
+        +showError(msg) void
+    }
+
+    FlaskApp --> LinguisticFeatures : calls extract_features and get_flag_labels
+    FlaskApp --> AnomalyDetector : calls load_anomaly_detector and predict_anomaly
+    FlaskApp --> Explainability : calls explain_prediction when is_fraud=true
+    ModelTrainer --> JobDataset : creates train and val datasets
+    BrowserExtension --> FlaskApp : POST /analyze, GET /, GET /metrics
+```
+
+### UML Sequence Diagram (API Request Lifecycle)
+
+```mermaid
+sequenceDiagram
+    actor User as Job Seeker
+    participant Ext as Chrome Extension (popup.js)
+    participant API as Flask API (app.py :5000)
+    participant BERT as DistilBERT Model
+    participant LF as linguistic_features.py
+    participant ISO as anomaly_detector.py
+    participant LIME as explainability.py
+
+    User->>Ext: Click Analyze Page or Paste Text
+    Ext->>Ext: Truncate text to 5000 chars
+    Ext->>API: POST /analyze {text: "..."}
+    API->>API: Validate model loaded and text not empty
+    API->>BERT: tokenize(text, max_length=512) + forward pass
+    BERT-->>API: logits -> softmax -> fraud_prob
+    API->>LF: extract_features(text)
+    LF-->>API: 10 signals + fraud_signal_count + flag list
+    API->>ISO: predict_anomaly(text, isolation_forest, tfidf_vectorizer)
+    ISO->>ISO: TF-IDF transform -> IsolationForest.predict()
+    ISO-->>API: anomaly_flag (True if prediction == -1)
+    API->>API: trust_score = (1-fraud_prob)*100 - 10*anomaly_flag
+    alt is_fraud == True (fraud_prob > 0.5)
+        API->>LIME: explain_prediction(text, model, tokenizer, device)
+        LIME-->>API: top-5 words with contribution scores
+    end
+    API-->>Ext: {trust_score, is_fraud, fraud_probability, anomaly_flag, linguistic_flags, fraud_signal_count, explanations}
+    Ext->>Ext: displayResult(data)
+    Ext-->>User: Trust Score + Verdict + Anomaly Banner + Flag Badges + LIME Panel
 ```
 
 ## 🚀 Installation & Setup
